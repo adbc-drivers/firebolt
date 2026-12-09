@@ -40,8 +40,9 @@ import adbc_driver_manager.dbapi as dbapi
 conn = dbapi.connect(
     driver="firebolt",
     db_kwargs={
-        "username": os.environ["FIREBOLT_CLIENT_ID"],  # service account ID
-        "password": os.environ["FIREBOLT_CLIENT_SECRET"],  # service account secret
+        "firebolt.auth_type": "service_account",
+        "firebolt.service_account.client_id": os.environ["FIREBOLT_CLIENT_ID"],
+        "firebolt.service_account.client_secret": os.environ["FIREBOLT_CLIENT_SECRET"],
         "firebolt.account": "my_account",
         "firebolt.engine": "my_engine",
         "firebolt.database": "my_db",
@@ -67,18 +68,19 @@ is opened.
 
 | Key | Required | Meaning |
 |-----|----------|---------|
-| `username` or `firebolt.client_id` | yes¹ | Service account ID. `username` is ADBC's standard key, so generic tools can pass it. |
-| `password` or `firebolt.client_secret` | yes¹ | Service account secret. Never echoed in an error. |
+| `firebolt.auth_type` | yes | `service_account`, or `access_token` for a token you obtained yourself. |
+| `firebolt.service_account.client_id` | yes¹ | Service account ID. |
+| `firebolt.service_account.client_secret` | yes¹ | Service account secret. Never echoed in an error. |
 | `firebolt.account` | yes | Firebolt 2.0 account name. |
 | `firebolt.engine` | yes | Engine to run queries on. |
 | `firebolt.database` | no | Database name. Checked when you connect, so a misspelt name fails there. |
-| `firebolt.token` | no¹ | A token you obtained yourself, used instead of the service account. Never refreshed. |
+| `firebolt.access_token` | yes² | A token you obtained yourself, used instead of the service account. Never refreshed. |
 | `firebolt.cache_connection` | no | `true` (default) or `false`. See [Caching](#caching). |
 | `firebolt.timeout_sec` | no | How long to wait for the server, in whole seconds ([details](../OPTIONS.md)); while connecting, it bounds each control-plane request. `0` (default) disables it. |
 | `firebolt.ssl_certificate_path` | no | PEM CA bundle, if the system one does not verify Firebolt's certificates. |
 
-¹ Either the service account (both values) or `firebolt.token`, not both. Each
-credential may be set under one of its two names, not both.
+¹ With `firebolt.auth_type=service_account`, and only then.
+² With `firebolt.auth_type=access_token`, and only then.
 
 System settings are connection options, as for any engine: for example,
 `firebolt.session.time_zone=UTC` set on the connection travels with every request.

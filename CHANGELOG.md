@@ -22,6 +22,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking: authentication is chosen with `firebolt.auth_type`**, and each
+  method has its own credential keys. The method is never inferred, so a
+  credential key of another method fails `Init`. See
+  [OPTIONS.md](OPTIONS.md#authentication).
+  - `none` (the default): authentication disabled, as before.
+  - `access_token`: `firebolt.access_token` replaces `firebolt.token`, on the
+    database and per connection. A per-connection token needs a database with
+    `firebolt.auth_type=access_token`.
+  - `service_account` (FB2 only): `firebolt.service_account.client_id` and
+    `firebolt.service_account.client_secret` replace `username`/`password` and
+    `firebolt.client_id`/`firebolt.client_secret`.
+  - `password`: `username` and `password` now mean a Firebolt user's name and
+    password. Not supported yet; `Init` returns `ADBC_STATUS_NOT_IMPLEMENTED`.
+
+  `firebolt.token`, `firebolt.client_id` and `firebolt.client_secret` are
+  removed, with no aliases: setting one fails `Init` with `ADBC_STATUS_NOT_FOUND`.
+
 ## [0.3.1] - 2026-11-09
 
 ### Security

@@ -22,6 +22,7 @@
 // "FB2 SaaS (Legacy) mode hook" at its call sites.
 #pragma once
 
+#include "AuthType.h"
 #include "Status.h"
 #include "adbc.h"
 
@@ -35,15 +36,12 @@
 namespace firebolt::adbc::fb2
 {
 
-// Every database option FB2 mode owns.  `username`/`password` are ADBC's standard
-// credential keys; the firebolt.client_* spellings are Firebolt's own names
-// for the same values; either is accepted.  environment, api_endpoint
+// Every database option FB2 mode owns.  The service-account keys are the
+// credentials of firebolt.auth_type=service_account.  environment, api_endpoint
 // and auth_endpoint are internal: undocumented, for staging and tests.
-inline constexpr std::array<std::string_view, 10> kOptionKeys = {
-    "username",
-    "password",
-    "firebolt.client_id",
-    "firebolt.client_secret",
+inline constexpr std::array<std::string_view, 8> kOptionKeys = {
+    "firebolt.service_account.client_id",
+    "firebolt.service_account.client_secret",
     "firebolt.account",
     "firebolt.engine",
     "firebolt.cache_connection",
@@ -64,8 +62,9 @@ inline bool isOption(std::string_view key)
 // the transport settings its own control-plane requests follow.
 struct InitInputs
 {
+    AuthType auth_type = AuthType::None; // service_account or access_token
     std::string uri; // must be empty: FB2 mode resolves the endpoint itself
-    std::string token; // firebolt.token: a pre-acquired token, never refreshed
+    std::string token; // firebolt.access_token: a pre-acquired token, never refreshed
     std::string database; // firebolt.database, validated with USE DATABASE
     std::string ca_bundle_path;
     long timeout_sec = 0;

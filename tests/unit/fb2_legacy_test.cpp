@@ -56,8 +56,9 @@ firebolt::adbc::Status InitWith(const Options & options)
 Options Valid()
 {
     return {
-        {"username", "fbcid_test"},
-        {"password", "fbsec_test"},
+        {"firebolt.auth_type", "service_account"},
+        {"firebolt.service_account.client_id", "fbcid_test"},
+        {"firebolt.service_account.client_secret", "fbsec_test"},
         {"firebolt.account", "my_account"},
         {"firebolt.engine", "my_engine"},
         // Unroutable on purpose: nothing in a unit test may reach the network.
@@ -100,8 +101,13 @@ TEST(Fb2LegacyOptionsTest, AccountIsRequired)
 
 TEST(Fb2LegacyOptionsTest, CredentialsWithoutAccountNameTheMissingAccount)
 {
-    // Credentials alone select FB2 mode; Firebolt 3.0 service accounts are not supported yet.
-    ExpectInvalid({{"username", "id"}, {"password", "secret"}, {"uri", "http://localhost:3473"}}, "firebolt.account");
+    // Service-account credentials select FB2 mode; Firebolt 3.0 service accounts are not supported yet.
+    ExpectInvalid(
+        {{"firebolt.auth_type", "service_account"},
+         {"firebolt.service_account.client_id", "id"},
+         {"firebolt.service_account.client_secret", "secret"},
+         {"uri", "http://localhost:3473"}},
+        "firebolt.account");
 }
 
 TEST(Fb2LegacyOptionsTest, EngineIsRequired)
@@ -109,30 +115,42 @@ TEST(Fb2LegacyOptionsTest, EngineIsRequired)
     ExpectInvalid(Without(Valid(), "firebolt.engine"), "firebolt.engine");
 }
 
-TEST(Fb2LegacyOptionsTest, CredentialsOrTokenAreRequired)
+TEST(Fb2LegacyOptionsTest, AuthTypeMustBeSet)
 {
-    ExpectInvalid(Without(Without(Valid(), "username"), "password"), "username");
+    ExpectInvalid(Without(Valid(), "firebolt.auth_type"), "firebolt.auth_type");
+}
+
+TEST(Fb2LegacyOptionsTest, PasswordAuthTypeIsRejected)
+{
+    auto o = Without(
+        Without(Without(Valid(), "firebolt.auth_type"), "firebolt.service_account.client_id"), "firebolt.service_account.client_secret");
+    ExpectInvalid(With(With(With(o, "firebolt.auth_type", "password"), "username", "u"), "password", "p"), "firebolt.auth_type");
 }
 
 TEST(Fb2LegacyOptionsTest, SecretWithoutIdIsRejected)
 {
-    ExpectInvalid(Without(Valid(), "username"), "username");
+    ExpectInvalid(Without(Valid(), "firebolt.service_account.client_id"), "firebolt.service_account.client_id");
 }
 
 TEST(Fb2LegacyOptionsTest, IdWithoutSecretIsRejected)
 {
-    ExpectInvalid(Without(Valid(), "password"), "password");
+    ExpectInvalid(Without(Valid(), "firebolt.service_account.client_secret"), "firebolt.service_account.client_secret");
 }
 
-TEST(Fb2LegacyOptionsTest, BothSpellingsOfOneCredentialAreRejected)
+TEST(Fb2LegacyOptionsTest, ServiceAccountKeysWithAccessTokenAreRejected)
 {
-    ExpectInvalid(With(Valid(), "firebolt.client_id", "fbcid_other"), "firebolt.client_id");
-    ExpectInvalid(With(Valid(), "firebolt.client_secret", "fbsec_other"), "firebolt.client_secret");
+    auto o = With(Without(Valid(), "firebolt.auth_type"), "firebolt.auth_type", "access_token");
+    ExpectInvalid(With(o, "firebolt.access_token", "eyJ.raw.jwt"), "firebolt.service_account");
 }
 
-TEST(Fb2LegacyOptionsTest, TokenAndCredentialsTogetherAreRejected)
+TEST(Fb2LegacyOptionsTest, AccessTokenIsAccepted)
 {
-    ExpectInvalid(With(Valid(), "firebolt.token", "eyJ.raw.jwt"), "firebolt.token");
+    // A pre-acquired token passes validation: whatever Init reports next is about
+    // reaching the (unroutable) control plane, not about the options.
+    auto o = Without(
+        Without(Without(Valid(), "firebolt.auth_type"), "firebolt.service_account.client_id"), "firebolt.service_account.client_secret");
+    auto r = InitWith(With(With(o, "firebolt.auth_type", "access_token"), "firebolt.access_token", "eyJ.raw.jwt"));
+    EXPECT_NE(r.code, ADBC_STATUS_INVALID_ARGUMENT) << r.message;
 }
 
 TEST(Fb2LegacyOptionsTest, EnvironmentCannotLeaveFireboltIo)
@@ -168,18 +186,15 @@ TEST(Fb2LegacyOptionsTest, CacheConnectionAcceptsOnlyTrueOrFalse)
 
 TEST(Fb2LegacyOptionsTest, SecretNeverAppearsInAnError)
 {
-    auto r = InitWith(With(Without(Valid(), "firebolt.engine"), "firebolt.client_secret", "fbsec_LEAKCHECK"));
+    auto o = Without(Without(Valid(), "firebolt.engine"), "firebolt.service_account.client_secret");
+    auto r = InitWith(With(o, "firebolt.service_account.client_secret", "fbsec_LEAKCHECK"));
     EXPECT_NE(r.code, ADBC_STATUS_OK);
     EXPECT_EQ(r.message.find("LEAKCHECK"), std::string::npos) << r.message;
 }
 
-TEST(Fb2LegacyOptionsTest, ClientIdSpellingWorksLikeUsername)
+TEST(Fb2LegacyOptionsTest, ValidConfigurationPassesValidation)
 {
-    // A complete configuration under the Firebolt spellings passes validation:
-    // whatever Init reports next is about reaching the (unroutable) control
-    // plane, not about the options.
-    auto o = Without(Without(Valid(), "username"), "password");
-    o = With(With(o, "firebolt.client_id", "fbcid_test"), "firebolt.client_secret", "fbsec_test");
-    auto r = InitWith(o);
+    // Whatever Init reports is about reaching the (unroutable) control plane.
+    auto r = InitWith(Valid());
     EXPECT_NE(r.code, ADBC_STATUS_INVALID_ARGUMENT) << r.message;
 }

@@ -217,6 +217,13 @@ under "Other environments".
 
 ## Authentication (Firebolt Core)
 
+`firebolt.auth_type` (`src/AuthType.h`) names the method and is never inferred.
+Each method owns its credential keys — `username`/`password` for `password`,
+`firebolt.access_token` for `access_token`, `firebolt.service_account.*` for
+`service_account` (FB2 only) — and a key of another method is an error. A new
+method gets a new `auth_type` value and its own `firebolt.<method>.*` keys; never
+give an existing key a second meaning.
+
 Don't model Core auth on this driver's options or on Firebolt 2.0 SaaS — service
 accounts, `account_name` and control-plane engine resolution belong to FB2 mode only.
 The authoritative spec is packdb's `specs/sdk-authentication.md`: discovery via
@@ -225,7 +232,8 @@ The authoritative spec is packdb's `specs/sdk-authentication.md`: discovery via
 `firebolt token <host>`; transport via `ssl_mode` (default `verify-full`).
 
 The driver implements none of that yet — only auth-disabled engines and a raw
-`firebolt.token`. The canonical parameter names
+bearer token. The canonical parameter names
 (`specs/schemas/connection-parameters.v1.json`) are not adopted yet either; when they
-are, they replace the `firebolt.*` keys outright rather than aliasing them.
+are, they replace the `firebolt.*` keys outright rather than aliasing them — except
+the auth keys above, which stay.
 `docs/authentication.md` documents the gap for users.

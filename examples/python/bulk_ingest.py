@@ -41,7 +41,8 @@ def connection_settings() -> dict:
     if os.environ.get("FIREBOLT_DATABASE"):
         db_kwargs["firebolt.database"] = os.environ["FIREBOLT_DATABASE"]
     if os.environ.get("FIREBOLT_TOKEN"):
-        db_kwargs["firebolt.token"] = os.environ["FIREBOLT_TOKEN"]
+        db_kwargs["firebolt.auth_type"] = "access_token"
+        db_kwargs["firebolt.access_token"] = os.environ["FIREBOLT_TOKEN"]
     return db_kwargs
 
 

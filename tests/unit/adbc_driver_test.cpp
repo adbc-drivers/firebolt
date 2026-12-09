@@ -249,7 +249,8 @@ TEST(DatabaseTest, NewInitRelease)
 
     ASSERT_EQ(driver.DatabaseNew(&db, &error), ADBC_STATUS_OK);
     ASSERT_EQ(driver.DatabaseSetOption(&db, "uri", "http://localhost:9123", &error), ADBC_STATUS_OK);
-    ASSERT_EQ(driver.DatabaseSetOption(&db, "firebolt.token", "tok", &error), ADBC_STATUS_OK);
+    ASSERT_EQ(driver.DatabaseSetOption(&db, "firebolt.auth_type", "access_token", &error), ADBC_STATUS_OK);
+    ASSERT_EQ(driver.DatabaseSetOption(&db, "firebolt.access_token", "tok", &error), ADBC_STATUS_OK);
     ASSERT_EQ(driver.DatabaseSetOption(&db, "firebolt.database", "mydb", &error), ADBC_STATUS_OK);
     ASSERT_EQ(driver.DatabaseInit(&db, &error), ADBC_STATUS_OK);
     ASSERT_EQ(driver.DatabaseRelease(&db, &error), ADBC_STATUS_OK);
@@ -655,7 +656,8 @@ static void SetupDatabase(AdbcDriver & driver, AdbcDatabase & db)
     AdbcError error = ADBC_ERROR_INIT;
     driver.DatabaseNew(&db, &error);
     driver.DatabaseSetOption(&db, "uri", "http://localhost:9123", &error);
-    driver.DatabaseSetOption(&db, "firebolt.token", "testtoken", &error);
+    driver.DatabaseSetOption(&db, "firebolt.auth_type", "access_token", &error);
+    driver.DatabaseSetOption(&db, "firebolt.access_token", "testtoken", &error);
     driver.DatabaseInit(&db, &error);
     if (error.release)
         error.release(&error);
@@ -710,8 +712,8 @@ TEST(ConnectionTest, PerConnectionTokensAreIndependent)
     ASSERT_EQ(driver.ConnectionNew(&conn_b, &error), ADBC_STATUS_OK);
     ASSERT_EQ(driver.ConnectionInit(&conn_b, &db, &error), ADBC_STATUS_OK);
 
-    ASSERT_EQ(driver.ConnectionSetOption(&conn_a, "firebolt.token", "tokenA", &error), ADBC_STATUS_OK);
-    ASSERT_EQ(driver.ConnectionSetOption(&conn_b, "firebolt.token", "tokenB", &error), ADBC_STATUS_OK);
+    ASSERT_EQ(driver.ConnectionSetOption(&conn_a, "firebolt.access_token", "tokenA", &error), ADBC_STATUS_OK);
+    ASSERT_EQ(driver.ConnectionSetOption(&conn_b, "firebolt.access_token", "tokenB", &error), ADBC_STATUS_OK);
 
     auto * fc_a = static_cast<firebolt::adbc::FireboltConnection *>(conn_a.private_data);
     auto * fc_b = static_cast<firebolt::adbc::FireboltConnection *>(conn_b.private_data);
@@ -744,11 +746,11 @@ TEST(ConnectionTest, SecondConnectionDoesNotOverrideFirst)
     driver.ConnectionNew(&conn_b, &error);
     driver.ConnectionInit(&conn_b, &db, &error);
 
-    ASSERT_EQ(driver.ConnectionSetOption(&conn_a, "firebolt.token", "tokenA", &error), ADBC_STATUS_OK);
+    ASSERT_EQ(driver.ConnectionSetOption(&conn_a, "firebolt.access_token", "tokenA", &error), ADBC_STATUS_OK);
     auto * fc_a = static_cast<firebolt::adbc::FireboltConnection *>(conn_a.private_data);
     ASSERT_EQ(fc_a->token, "tokenA");
 
-    ASSERT_EQ(driver.ConnectionSetOption(&conn_b, "firebolt.token", "tokenB", &error), ADBC_STATUS_OK);
+    ASSERT_EQ(driver.ConnectionSetOption(&conn_b, "firebolt.access_token", "tokenB", &error), ADBC_STATUS_OK);
     EXPECT_EQ(fc_a->token, "tokenA") << "connection A's token was clobbered when connection B set its token";
 
     driver.ConnectionRelease(&conn_a, nullptr);
@@ -774,12 +776,12 @@ TEST(ConnectionTest, TokenSetBeforeInitIsPreserved)
     AdbcConnection conn{};
     AdbcError error = ADBC_ERROR_INIT;
     ASSERT_EQ(driver.ConnectionNew(&conn, &error), ADBC_STATUS_OK);
-    ASSERT_EQ(driver.ConnectionSetOption(&conn, "firebolt.token", "preInitToken", &error), ADBC_STATUS_OK);
+    ASSERT_EQ(driver.ConnectionSetOption(&conn, "firebolt.access_token", "preInitToken", &error), ADBC_STATUS_OK);
     ASSERT_EQ(driver.ConnectionInit(&conn, &db, &error), ADBC_STATUS_OK);
 
     auto * fc = static_cast<firebolt::adbc::FireboltConnection *>(conn.private_data);
     ASSERT_NE(fc, nullptr);
-    EXPECT_EQ(fc->token, "preInitToken") << "pre-Init ConnectionSetOption('firebolt.token') was clobbered by fdb->token in Init";
+    EXPECT_EQ(fc->token, "preInitToken") << "pre-Init ConnectionSetOption('firebolt.access_token') was clobbered by fdb->token in Init";
 
     driver.ConnectionRelease(&conn, nullptr);
     driver.DatabaseRelease(&db, nullptr);
@@ -801,11 +803,11 @@ TEST(ConnectionTest, TokenNotStoredInSessionParams)
     AdbcError error = ADBC_ERROR_INIT;
     driver.ConnectionNew(&conn, &error);
     driver.ConnectionInit(&conn, &db, &error);
-    ASSERT_EQ(driver.ConnectionSetOption(&conn, "firebolt.token", "secret_jwt", &error), ADBC_STATUS_OK);
+    ASSERT_EQ(driver.ConnectionSetOption(&conn, "firebolt.access_token", "secret_jwt", &error), ADBC_STATUS_OK);
 
     auto * fc = static_cast<firebolt::adbc::FireboltConnection *>(conn.private_data);
     ASSERT_NE(fc, nullptr);
-    EXPECT_EQ(fc->session_params.count("firebolt.token"), 0u) << "token leaked into session_params; will be appended to query URL";
+    EXPECT_EQ(fc->session_params.count("firebolt.access_token"), 0u) << "token leaked into session_params; will be appended to query URL";
 
     driver.ConnectionRelease(&conn, nullptr);
     driver.DatabaseRelease(&db, nullptr);

@@ -27,7 +27,7 @@ Options are set through whichever API your driver manager exposes. In Python:
 dbapi.connect(driver=DRIVER, db_kwargs={"uri": ..., "firebolt.database": ...})
 
 # Connection-level options
-conn.adbc_connection.set_options(**{"firebolt.token": "..."})
+conn.adbc_connection.set_options(**{"firebolt.access_token": "..."})
 
 # Statement-level options
 stmt.set_options(**{"adbc.ingest.target_table": "events"})
@@ -42,11 +42,37 @@ Set on `AdbcDatabase` before `AdbcDatabaseInit` (`db_kwargs` in Python).
 | Key | Required | Default | Meaning |
 |-----|----------|---------|---------|
 | `uri` | **yes** | — | Where the engine is: a `firebolt://` URI (below) or its HTTP endpoint, e.g. `http://localhost:3473`. Validated at `Init` (`https://`, and the `firebolt://` default, need a TLS build, which is what ships). An `http(s)://` endpoint is used verbatim, so a path is preserved (`http://host/query` stays `/query`) and query parameters are appended to whatever is already there. |
-| `firebolt.token` | no | none | Bearer token sent as `Authorization: Bearer <token>`. Omit it entirely for an engine with authentication disabled — no header is sent. See [docs/authentication.md](docs/authentication.md); this key is a stopgap and is going away. |
+| `firebolt.auth_type` | no | `none` | How the driver authenticates; see [Authentication](#authentication) below. |
 | `firebolt.database` | no | server default | Database name, appended to every request URL as `database=<value>`. |
 | `firebolt.ssl_certificate_path` | no | system bundle | PEM file of CA certificates that verify an `https://` peer. Without it the driver uses `SSL_CERT_FILE` if set, else the first of `/etc/ssl/certs/ca-certificates.crt`, `/etc/pki/tls/certs/ca-bundle.crt`, `/etc/ssl/ca-bundle.pem`, `/etc/ssl/cert.pem` that exists. Verification cannot be switched off. |
 | `firebolt.timeout_sec` | no | `0` | Whole seconds. For a query, the longest the driver waits for the server to send more of its response — before the result starts, or between parts of it. Time your application spends between reading batches does not count. For an ingest upload, the total request time. `0` disables it. Rejected with `ADBC_STATUS_INVALID_ARGUMENT` if not a non-negative integer. |
 | `firebolt.arrow_compression` | no | `any` | `any` lets the server send results compressed (zstd or lz4), which the driver unpacks: less data over the network. `none` asks for uncompressed results. `zstd` or `lz4` allows only that codec (a comma-separated list allows several); the server picks among those allowed. |
+
+### Authentication
+
+`firebolt.auth_type` names one method, and each method has its own credential
+keys. The method is never inferred from the credentials you pass: a credential
+key of another method, or a missing one, fails `Init`.
+
+| `firebolt.auth_type` | Credential keys | Meaning |
+|----------------------|-----------------|---------|
+| `none` (default) | — | Authentication disabled: no `Authorization` header is sent. |
+| `access_token` | `firebolt.access_token` | A bearer token obtained elsewhere, sent as `Authorization: Bearer <token>`. Can be replaced per connection (see [Connection options](#connection-options)). |
+| `password` | `username`, `password` | A Firebolt user's name and password. Not supported yet: `Init` returns `ADBC_STATUS_NOT_IMPLEMENTED`. |
+| `service_account` | `firebolt.service_account.client_id`, `firebolt.service_account.client_secret` | A Firebolt 2.0 SaaS service account; [FB2 only](#fb2-only-options). |
+
+See [docs/authentication.md](docs/authentication.md) for how to get a token.
+
+```python
+dbapi.connect(
+    driver=DRIVER,
+    db_kwargs={
+        "uri": "https://engine.example.com",
+        "firebolt.auth_type": "access_token",
+        "firebolt.access_token": os.environ["FIREBOLT_TOKEN"],
+    },
+)
+```
 
 ### `firebolt://` URIs
 
@@ -80,7 +106,11 @@ Errors:
 | `uri` is `https://` on a build without TLS | `ADBC_STATUS_INVALID_ARGUMENT` |
 | `firebolt.ssl_certificate_path` or `SSL_CERT_FILE` names a file that is not readable | `ADBC_STATUS_INVALID_ARGUMENT` |
 | `uri` is `https://` and no system CA bundle exists | `ADBC_STATUS_INVALID_STATE` |
-| `uri` or `firebolt.ssl_certificate_path` set after `Init` | `ADBC_STATUS_INVALID_STATE`, at once |
+| `uri`, `firebolt.ssl_certificate_path`, `firebolt.auth_type` or a credential key set after `Init` | `ADBC_STATUS_INVALID_STATE`, at once |
+| `firebolt.auth_type` not one of `none`, `password`, `service_account`, `access_token` | `ADBC_STATUS_INVALID_ARGUMENT` |
+| a credential key of another `firebolt.auth_type`, or one the chosen method needs is missing | `ADBC_STATUS_INVALID_ARGUMENT` |
+| `firebolt.auth_type=service_account` without `firebolt.account` | `ADBC_STATUS_INVALID_ARGUMENT` |
+| `firebolt.auth_type=password` | `ADBC_STATUS_NOT_IMPLEMENTED` |
 | `firebolt.timeout_sec` not a non-negative integer | `ADBC_STATUS_INVALID_ARGUMENT` |
 | `firebolt.arrow_compression` not `any`, `none` or a list of `zstd`/`lz4` | `ADBC_STATUS_INVALID_ARGUMENT` |
 | unknown `firebolt.*` key | `ADBC_STATUS_NOT_FOUND` |
@@ -100,7 +130,7 @@ Set on `AdbcConnection`, before or after `AdbcConnectionInit`.
 | Key | Default | Meaning |
 |-----|---------|---------|
 | `adbc.connection.autocommit` | `true` | `false` starts explicit transactions: the driver issues `BEGIN` lazily before the first statement, and you then drive `AdbcConnectionCommit` / `AdbcConnectionRollback`. Setting it back to `true` while a transaction is open commits that transaction first. The value must be exactly `"true"` or `"false"`; anything else results in `ADBC_STATUS_INVALID_ARGUMENT` error. |
-| `firebolt.token` | inherited from the database | Per-connection bearer token. Two connections sharing one `AdbcDatabase` keep independent identities; setting it here never mutates the database default or the other connection. It is deliberately kept out of the session parameters below, because those are URL-encoded into every request line and would put the token in proxy and server access logs. May be set between `New` and `Init` — `Init` will not overwrite it. |
+| `firebolt.access_token` | inherited from the database | Per-connection bearer token, only for a database with `firebolt.auth_type=access_token`; with any other method it is `ADBC_STATUS_INVALID_ARGUMENT`. Two connections sharing one `AdbcDatabase` keep independent identities; setting it here never mutates the database default or the other connection. It is deliberately kept out of the session parameters below, because those are URL-encoded into every request line and would put the token in proxy and server access logs. May be set between `New` and `Init` — `Init` will not overwrite it. |
 | `firebolt.session.<name>` | — | Stores `<name>` as a **session parameter** and appends it to every subsequent query URL as `<name>=<value>` (URL-encoded). This is how you pass Firebolt query settings through. |
 
 Other connection keys return `ADBC_STATUS_NOT_IMPLEMENTED`. Requiring the
@@ -343,7 +373,7 @@ Two nullability rules, both forced by Firebolt:
 
 | Level | Unknown key behaviour |
 |-------|----------------------|
-| Database | `firebolt.*` → `ADBC_STATUS_NOT_FOUND`; other unsupported keys → `ADBC_STATUS_NOT_IMPLEMENTED`. `username` and `password` are [FB2 only](#fb2-only-options) credentials. |
+| Database | `firebolt.*` → `ADBC_STATUS_NOT_FOUND`; other unsupported keys → `ADBC_STATUS_NOT_IMPLEMENTED`. `username` and `password` are the credentials of `firebolt.auth_type=password`. |
 | Connection | `ADBC_STATUS_NOT_IMPLEMENTED`; use `firebolt.session.<name>` for server session parameters. |
 | Statement | `ADBC_STATUS_NOT_IMPLEMENTED`. |
 
@@ -374,15 +404,17 @@ today's names are stable and which are already superseded.
 | `uri` | `host` | A `firebolt://` URI already carries the host, database and `ssl_mode`; the `http(s)://` form encodes the transport in the scheme instead. |
 | `firebolt.database` | `database` | Rename only. |
 | `firebolt.timeout_sec` | `query_timeout` | Rename; for a query it bounds each wait for the server, not the whole request. |
-| `firebolt.token` | *(none)* | The spec has no connection field for a raw JWT: it comes from the `FIREBOLT_TOKEN` environment variable. This key will be removed. |
-| — | `username` / `password` | OAuth `client_id` / `client_secret` for the `client_credentials` grant. Not implemented yet. |
+| `firebolt.auth_type` | *(none)* | Kept. The spec has no method selector: it maps `username` / `password` to OAuth `client_id` / `client_secret` for every login. Naming the method lets one be added without changing what an existing configuration means. |
+| `firebolt.access_token` | *(none)* | Kept. The spec takes a raw JWT only from the `FIREBOLT_TOKEN` environment variable; an ADBC application needs one per connection. |
+| `username` / `password` | `username` / `password` | Same names, under `firebolt.auth_type=password`. The `client_credentials` grant behind them is not implemented yet. |
 | — | `engine` | Engine selector, sent per request. Not implemented yet. |
 | — | `authorization_server` | Which discovered authorization server to use. Not implemented yet. |
 | `firebolt.ssl_certificate_path` | `ssl_certificate_path` | Rename only. |
 | — | `ssl_mode` | Accepted inside a `firebolt://` URI (`verify-full`, the default, or `disable`), not yet as an option of its own; with an `http(s)://` `uri` the scheme decides. Verification cannot be relaxed. |
 | — | `use_token_cache`, `connection_timeout`, `max_retries`, `user_agent` | Not implemented yet. |
 
-When the migration lands, the current names are replaced rather than aliased.
+When the migration lands, the current names are replaced rather than aliased;
+the rows marked *Kept* stay as they are.
 Nothing outside this repository consumes them yet, and carrying two spellings
 forever is worse than one rename before the first public release.
 
@@ -396,11 +428,12 @@ selects that mode; `uri` must then be left out.
 
 | Key | Meaning |
 |-----|---------|
-| `username` / `firebolt.client_id` | Service account ID |
-| `password` / `firebolt.client_secret` | Service account secret |
+| `firebolt.auth_type` | `service_account`, or `access_token` with a token you already have |
+| `firebolt.service_account.client_id` | Service account ID (with `service_account`) |
+| `firebolt.service_account.client_secret` | Service account secret (with `service_account`) |
 | `firebolt.account` | Account name (required) |
 | `firebolt.engine` | Engine name (required) |
 | `firebolt.cache_connection` | `true` (default) or `false`: the in-process token and engine-URL cache |
 
-`firebolt.database`, `firebolt.token`, `firebolt.timeout_sec` and
+`firebolt.database`, `firebolt.access_token`, `firebolt.timeout_sec` and
 `firebolt.ssl_certificate_path` keep their meaning above.

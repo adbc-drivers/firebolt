@@ -14,6 +14,7 @@
 
 #pragma once
 
+#include "AuthType.h"
 #include "Status.h"
 #include "adbc.h"
 
@@ -31,7 +32,10 @@ namespace fb2
 struct FireboltDatabase
 {
     std::string url; // "uri" — the HTTP query endpoint, e.g. "http://localhost:3473"
-    std::string token; // "firebolt.token" — JWT bearer token (omit for no-auth)
+    AuthType auth_type = AuthType::None; // "firebolt.auth_type"
+    std::string username; // "username" — auth_type password
+    std::string password; // "password" — auth_type password
+    std::string token; // "firebolt.access_token" — bearer token, auth_type access_token
     std::string database; // "firebolt.database" — database name (optional)
     long timeout_sec = 0; // "firebolt.timeout_sec" — 0 means no timeout (libcurl default)
     std::string ssl_certificate_path; // "firebolt.ssl_certificate_path" — CA bundle override

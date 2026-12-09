@@ -45,8 +45,9 @@ this is what you get out of the box locally.
 
 ### A bearer token you already have
 
-If your engine accepts a bearer token, pass it as `firebolt.token` and the
-driver sends `Authorization: Bearer <token>` on every request:
+If your engine accepts a bearer token, set `firebolt.auth_type` to `access_token`
+and pass the token as `firebolt.access_token`. The driver sends
+`Authorization: Bearer <token>` on every request:
 
 ```python
 import os
@@ -55,7 +56,8 @@ conn = dbapi.connect(
     driver="/path/to/libadbc_driver_firebolt.so",
     db_kwargs={
         "uri": "http://engine.internal:3473",
-        "firebolt.token": os.environ["FIREBOLT_TOKEN"],
+        "firebolt.auth_type": "access_token",
+        "firebolt.access_token": os.environ["FIREBOLT_TOKEN"],
     },
 )
 ```
@@ -70,9 +72,10 @@ Two caveats:
   exposed on the wire to anything other than a loopback address. Firebolt's SDK
   specification forbids sending a token over an unencrypted transport for exactly
   this reason. The driver does not enforce it yet.
-- **`firebolt.token` is temporary.** The specification has no
-  connection-string field for a raw JWT; it comes from the environment instead.
-  This option will be removed when the driver reads `FIREBOLT_TOKEN` itself.
+- **The driver does not read `FIREBOLT_TOKEN` itself.** Firebolt's specification
+  takes a raw JWT only from that environment variable. This driver keeps
+  `firebolt.access_token` as well, because an ADBC application may need a
+  different token for each connection.
 
 ### Getting a token
 
@@ -143,8 +146,8 @@ Tracked separately; none of it is implemented here yet.
 |-----|-------------|
 | `ssl_mode` only inside a `firebolt://` URI | There it takes `verify-full` (the default) or `disable`; `verify-ca` and `require` are refused. With an `http(s)://` `uri`, TLS follows the scheme: `https://` always verifies the peer (`verify-full`), `http://` is plaintext. A token is not refused over plaintext. |
 | No `/.well-known/firebolt` discovery | The driver cannot tell whether an engine wants authentication; you have to know. |
-| No `client_credentials` grant | No `username` / `password`; you must obtain a token out of band. |
-| No `FIREBOLT_TOKEN` support | You have to read the variable yourself and pass `firebolt.token`. |
+| No `client_credentials` grant | `firebolt.auth_type=password` (`username` / `password`) returns `ADBC_STATUS_NOT_IMPLEMENTED`; you must obtain a token out of band. |
+| No `FIREBOLT_TOKEN` support | You have to read the variable yourself and pass `firebolt.access_token`. |
 | No token cache or `401` retry | An expired token surfaces as an error; nothing re-acquires it. |
 | No `engine` selector | You cannot choose an engine behind a gateway. |
 

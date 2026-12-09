@@ -71,7 +71,8 @@ try
         return Status{
             ADBC_STATUS_NOT_IMPLEMENTED,
             "Database 'uri' carries credentials (user:password@), which this driver does not support yet; "
-            "remove them and pass a bearer token in 'firebolt.token'. A literal '@' (for example in a "
+            "remove them and pass a bearer token with firebolt.auth_type=access_token and 'firebolt.access_token'. "
+            "A literal '@' (for example in a "
             "database name) is written %40"};
     }
 

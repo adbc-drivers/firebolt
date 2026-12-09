@@ -41,8 +41,9 @@ def connection_settings() -> tuple[str, dict]:
     """Driver path plus the FB2 database options, read from the environment."""
     driver = os.environ.get("FIREBOLT_ADBC_DRIVER", DEFAULT_DRIVER)
     db_kwargs = {
-        "username": os.environ["FIREBOLT_CLIENT_ID"],
-        "password": os.environ["FIREBOLT_CLIENT_SECRET"],
+        "firebolt.auth_type": "service_account",
+        "firebolt.service_account.client_id": os.environ["FIREBOLT_CLIENT_ID"],
+        "firebolt.service_account.client_secret": os.environ["FIREBOLT_CLIENT_SECRET"],
         "firebolt.account": os.environ["FIREBOLT_ACCOUNT"],
         "firebolt.engine": os.environ["FIREBOLT_ENGINE"],
     }

@@ -30,6 +30,7 @@ import urllib.parse
 
 import adbc_driver_manager
 import pytest
+from conftest import ADBC_DRIVER_PATH
 
 
 def _capture_query_param(captured_path: str, name: str) -> list[str]:
@@ -128,12 +129,23 @@ def test_reset_session_ignored_on_error(mock_server, conn_to_mock):
     )
 
 
-def test_token_not_in_url(mock_server, conn_to_mock):
+def test_token_not_in_url(mock_server):
     """Belt-and-braces sanity tied to fix #1: setting a token must not put it
     in the URL.  Captured here in the same hijack suite because both fixes
     share the URL-leak attack surface."""
-    conn_to_mock.set_options(**{"firebolt.token": "secret_jwt_value"})
-    _run_select_one(conn_to_mock)
+    with (
+        adbc_driver_manager.AdbcDatabase(
+            driver=ADBC_DRIVER_PATH,
+            uri=mock_server.url,
+            **{
+                "firebolt.auth_type": "access_token",
+                "firebolt.access_token": "db_token",
+            },
+        ) as db,
+        adbc_driver_manager.AdbcConnection(db) as conn,
+    ):
+        conn.set_options(**{"firebolt.access_token": "secret_jwt_value"})
+        _run_select_one(conn)
 
     assert mock_server.last_request is not None
     captured_url = mock_server.last_request.path
