@@ -39,7 +39,8 @@ def connection_settings() -> dict:
     # Only for an engine that requires a bearer token.  Leave FIREBOLT_TOKEN
     # unset against an engine with authentication disabled.
     if os.environ.get("FIREBOLT_TOKEN"):
-        db_kwargs["firebolt.token"] = os.environ["FIREBOLT_TOKEN"]
+        db_kwargs["firebolt.auth_type"] = "access_token"
+        db_kwargs["firebolt.access_token"] = os.environ["FIREBOLT_TOKEN"]
     return db_kwargs
 
 

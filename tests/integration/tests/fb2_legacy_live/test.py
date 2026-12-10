@@ -92,7 +92,10 @@ def test_use_engine_mid_session_stays_usable(cursor):
 def test_wrong_secret_is_unauthenticated():
     with pytest.raises(adbc_driver_manager.Error) as exc:
         adbc_driver_manager.dbapi.connect(
-            driver=ADBC_DRIVER_PATH, db_kwargs=_db_kwargs(password="fbsec_wrong")
+            driver=ADBC_DRIVER_PATH,
+            db_kwargs=_db_kwargs(
+                **{"firebolt.service_account.client_secret": "fbsec_wrong"}
+            ),
         ).close()
     assert exc.value.status_code == adbc_driver_manager.AdbcStatusCode.UNAUTHENTICATED
 

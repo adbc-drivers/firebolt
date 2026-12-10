@@ -453,6 +453,7 @@ if (FIREBOLT_ADBC_BUILD_TESTS)
     )
     add_executable(adbc_driver_tests
         tests/unit/adbc_driver_test.cpp
+        tests/unit/auth_options_test.cpp
         tests/unit/session_state_test.cpp
         tests/unit/tls_config_test.cpp
         tests/unit/firebolt_uri_test.cpp

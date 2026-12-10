@@ -28,6 +28,9 @@ namespace firebolt::adbc::fb2
 namespace
 {
 
+    constexpr std::string_view kClientIdKey = "firebolt.service_account.client_id";
+    constexpr std::string_view kClientSecretKey = "firebolt.service_account.client_secret";
+
     Status invalidOption(std::string message)
     {
         return {ADBC_STATUS_INVALID_ARGUMENT, "FB2 SaaS mode: " + std::move(message)};
@@ -72,7 +75,7 @@ struct Fb2LegacyMode::Impl
 
     // Resolved by init().
     Credentials service_account; // empty when a pre-acquired token was given
-    bool token_is_pre_acquired = false; // firebolt.token: never refreshed
+    bool token_is_pre_acquired = false; // firebolt.access_token: never refreshed
     std::string token_endpoint;
     bool caching_enabled = true;
     Transport control_plane_transport;
@@ -166,19 +169,6 @@ struct Fb2LegacyMode::Impl
         return it == option_values.end() ? nullptr : &it->second;
     }
 
-    // One credential under either of its two spellings.  Setting both is an error
-    // even when they agree: two places to look for a secret is one too many.
-    Status readCredential(std::string_view adbc_key, std::string_view firebolt_key, std::string & value) const
-    {
-        const std::string * adbc_value = findOption(adbc_key);
-        const std::string * firebolt_value = findOption(firebolt_key);
-        if (adbc_value && firebolt_value)
-            return invalidOption(
-                "set the credential as '" + std::string(adbc_key) + "' or as '" + std::string(firebolt_key) + "', not both");
-        value = adbc_value ? *adbc_value : firebolt_value ? *firebolt_value : std::string();
-        return {};
-    }
-
     Status validateOptions(const InitInputs & inputs) const
     {
         if (!inputs.uri.empty())
@@ -192,23 +182,23 @@ struct Fb2LegacyMode::Impl
         if (const std::string * engine = findOption("firebolt.engine"); !engine || engine->empty())
             return invalidOption("firebolt.engine is required: queries run on a user engine, not the system engine");
 
-        std::string client_id, client_secret;
-        if (Status status = readCredential("username", "firebolt.client_id", client_id); !status.ok())
-            return status;
-        if (Status status = readCredential("password", "firebolt.client_secret", client_secret); !status.ok())
-            return status;
-        if (!inputs.token.empty() && (!client_id.empty() || !client_secret.empty()))
-            return invalidOption("firebolt.token cannot be combined with service-account credentials; pass one or the other");
-        if (inputs.token.empty())
+        // The main code checked the keys it owns (firebolt.access_token among them)
+        // against the method; the service-account keys are checked here.
+        if (inputs.auth_type == AuthType::ServiceAccount)
         {
-            if (client_id.empty() && client_secret.empty())
-                return invalidOption(
-                    "service-account credentials are required: set 'username' (the client ID) and 'password' "
-                    "(the client secret), or firebolt.token");
-            if (client_id.empty())
-                return invalidOption("'username' (the service-account client ID) is required with the secret");
-            if (client_secret.empty())
-                return invalidOption("'password' (the service-account client secret) is required with the client ID");
+            for (std::string_view key : {kClientIdKey, kClientSecretKey})
+                if (const std::string * value = findOption(key); !value || value->empty())
+                    return invalidOption("firebolt.auth_type=service_account needs option '" + std::string(key) + "'");
+        }
+        else if (inputs.auth_type == AuthType::AccessToken)
+        {
+            if (findOption(kClientIdKey) || findOption(kClientSecretKey))
+                return invalidOption("the firebolt.service_account.* options need firebolt.auth_type=service_account, not access_token");
+        }
+        else
+        {
+            return invalidOption(
+                "firebolt.auth_type must be service_account or access_token; got " + std::string(authTypeName(inputs.auth_type)));
         }
 
         if (const std::string * environment = findOption("firebolt.environment"); environment && !environmentStaysOnFirebolt(*environment))
@@ -255,17 +245,15 @@ Status Fb2LegacyMode::init(const InitInputs & inputs, std::string & endpoint)
 
     // Assigned on both branches: an Init retried after a failure may switch from
     // a pre-acquired token to credentials.
-    state.token_is_pre_acquired = !inputs.token.empty();
+    state.token_is_pre_acquired = inputs.auth_type == AuthType::AccessToken;
     if (state.token_is_pre_acquired)
     {
         state.bearer_token = inputs.token;
     }
     else
     {
-        // validateOptions() guaranteed exactly one spelling of each.
-        state.service_account
-            = {state.optionOrDefault("username", state.optionOrDefault("firebolt.client_id", "")),
-               state.optionOrDefault("password", state.optionOrDefault("firebolt.client_secret", ""))};
+        // validateOptions() guaranteed both are set.
+        state.service_account = {*state.findOption(kClientIdKey), *state.findOption(kClientSecretKey)};
         if (Status status = acquireToken(
                 state.token_endpoint, state.service_account, state.control_plane_transport, state.caching_enabled, state.bearer_token);
             !status.ok())

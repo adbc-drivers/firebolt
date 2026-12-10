@@ -62,8 +62,13 @@ def fb2_configured() -> bool:
 def fb2_db_kwargs(**overrides) -> dict:
     """FB2 only: database options for the configured Firebolt 2.0 SaaS engine."""
     kwargs = {
-        "username": os.environ.get("FIREBOLT_FB2_CLIENT_ID", ""),
-        "password": os.environ.get("FIREBOLT_FB2_CLIENT_SECRET", ""),
+        "firebolt.auth_type": "service_account",
+        "firebolt.service_account.client_id": os.environ.get(
+            "FIREBOLT_FB2_CLIENT_ID", ""
+        ),
+        "firebolt.service_account.client_secret": os.environ.get(
+            "FIREBOLT_FB2_CLIENT_SECRET", ""
+        ),
         "firebolt.account": os.environ.get("FIREBOLT_FB2_ACCOUNT", ""),
         "firebolt.engine": os.environ.get("FIREBOLT_FB2_ENGINE", ""),
         "firebolt.environment": os.environ.get("FIREBOLT_FB2_ENVIRONMENT") or "app",

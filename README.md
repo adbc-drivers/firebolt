@@ -89,8 +89,9 @@ import adbc_driver_manager.dbapi as dbapi
 with dbapi.connect(
     driver="firebolt",
     db_kwargs={
-        "username": os.environ["FIREBOLT_CLIENT_ID"],  # service account ID
-        "password": os.environ["FIREBOLT_CLIENT_SECRET"],  # service account secret
+        "firebolt.auth_type": "service_account",
+        "firebolt.service_account.client_id": os.environ["FIREBOLT_CLIENT_ID"],
+        "firebolt.service_account.client_secret": os.environ["FIREBOLT_CLIENT_SECRET"],
         "firebolt.account": "my_account",
         "firebolt.engine": "my_engine",
         "firebolt.database": "my_db",
@@ -201,7 +202,7 @@ Set these in `db_kwargs`:
 |-----|---------|
 | `uri` | **Required.** The engine endpoint, e.g. `http://localhost:3473`, or `firebolt://host[:port]/[database]`, which uses TLS unless you add `?ssl_mode=disable` ([details](OPTIONS.md#firebolt-uris)) |
 | `firebolt.database` | Database to use |
-| `firebolt.token` | Bearer token; omit when authentication is disabled |
+| `firebolt.auth_type` | `none` (default) for an engine with authentication disabled; `access_token` to send `firebolt.access_token` as a bearer token ([details](OPTIONS.md#authentication)) |
 | `firebolt.timeout_sec` | How long to wait for the server, in seconds; `0` (default) means no limit ([details](OPTIONS.md)) |
 | `firebolt.ssl_certificate_path` | PEM CA bundle for `https://`, if not the system one |
 | `firebolt.arrow_compression` | `any` (default) lets the server send compressed results; `none` turns that off; `zstd` or `lz4` allows just that codec ([details](OPTIONS.md)) |

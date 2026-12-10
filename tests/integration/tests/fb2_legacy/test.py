@@ -45,8 +45,9 @@ def _token_response(token="eyJ.mock.token", expires_in=7200):
 
 def _options(mock, client_id, **overrides):
     options = {
-        "username": client_id,
-        "password": SECRET,
+        "firebolt.auth_type": "service_account",
+        "firebolt.service_account.client_id": client_id,
+        "firebolt.service_account.client_secret": SECRET,
         "firebolt.account": "my_account",
         "firebolt.engine": "my_engine",
         "firebolt.auth_endpoint": f"{mock.url}/oauth/token",
@@ -99,21 +100,6 @@ def test_token_request_is_a_client_credentials_form(mock_server, client_id):
     assert SECRET not in request.path
 
 
-def test_client_id_spelling_sends_the_same_credentials(mock_server, client_id):
-    mock_server.queue(**_token_response())
-    _open_database(
-        _options(
-            mock_server,
-            client_id,
-            username=None,
-            password=None,
-            **{"firebolt.client_id": client_id, "firebolt.client_secret": SECRET},
-        )
-    )
-    form = urllib.parse.parse_qs(_token_requests(mock_server)[0].body.decode())
-    assert form["client_id"] == [client_id] and form["client_secret"] == [SECRET]
-
-
 def test_rejected_credentials_fail_init_as_unauthenticated(mock_server, client_id):
     mock_server.queue(
         status=401,
@@ -159,9 +145,11 @@ def test_pre_acquired_token_skips_the_exchange(mock_server):
         _options(
             mock_server,
             client_id=None,
-            username=None,
-            password=None,
-            **{"firebolt.token": "eyJ.pre.acquired"},
+            **{
+                "firebolt.auth_type": "access_token",
+                "firebolt.service_account.client_secret": None,
+                "firebolt.access_token": "eyJ.pre.acquired",
+            },
         )
     )
     # Init got past option validation (a bad option would be INVALID_ARGUMENT);
@@ -439,9 +427,11 @@ def test_a_pre_acquired_token_is_not_retried(mock_server):
     options = _named_options(
         mock_server,
         client_id=None,
-        username=None,
-        password=None,
-        **{"firebolt.token": f"eyJ.{uuid.uuid4().hex}"},
+        **{
+            "firebolt.auth_type": "access_token",
+            "firebolt.service_account.client_secret": None,
+            "firebolt.access_token": f"eyJ.{uuid.uuid4().hex}",
+        },
     )
     mock_server.queue(
         status=200, body=json.dumps({"engineUrl": _host(mock_server, "sys")}).encode()
