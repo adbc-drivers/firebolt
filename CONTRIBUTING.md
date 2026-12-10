@@ -81,9 +81,14 @@ pre-commit run --all-files      # or run them all by hand
 ```
 
 clang-tidy reads the generated Linux test build's `compile_commands.json` and
-runs with `run-clang-tidy-18` from the Linux CI host. A checkout-only pre-commit
+runs with `run-clang-tidy-20` from the Linux CI host. A checkout-only pre-commit
 run skips it when that build does not exist; generated build CI invokes it after
 compilation. Its checks, in `.clang-tidy`, treat every warning as an error.
+Without a system clang-tidy 20, run it through pixi:
+
+```bash
+RUN_CLANG_TIDY=run-clang-tidy pixi exec -s "clang-tools=20.*" -s "clang=20.*" -- ./scripts/clang-tidy.sh
+```
 
 A file that cannot carry a header (JSON) is listed in `.rat-excludes`; a file
 taken from an Apache project is listed in `.rat-apache`.

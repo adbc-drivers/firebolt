@@ -15,7 +15,7 @@
 # A curated check list plus naming rules; every warning is an error.
 # google-runtime-int is deliberately absent: `long` is libcurl's API type
 # (CURLOPT_TIMEOUT, CURLINFO_RESPONSE_CODE), so int64 would be wrong there.
-# Run with scripts/clang-tidy.sh, which uses the builder image's clang-tidy-18.
+# Run with scripts/clang-tidy.sh, which uses the CI runner's clang-tidy-20.
 Checks: '-*,
     misc-throw-by-value-catch-by-reference,
     misc-misplaced-const,
